@@ -1,0 +1,14 @@
+.DS_Store
+__pycache__/
+.local/
+.workbuddy/
+数据/
+归档/
+dist-v2-replaced/
+布局方案预览/
+时序v1/
+时序v2-留存/
+时序升级备份/
+时序-倒计时验收版/
+时序-测试版/
+landscape.jpg

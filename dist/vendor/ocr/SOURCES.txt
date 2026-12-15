@@ -1,0 +1,11 @@
+Tesseract.js 7.0.0
+https://github.com/naptha/tesseract.js/tree/v7.0.0
+Browser and worker bundles are from npm tesseract.js@7.0.0.
+
+Tesseract.js Core 7.0.0
+https://github.com/naptha/tesseract.js-core
+The browser WebAssembly bundle is from npm tesseract.js-core@7.0.0.
+
+Tesseract tessdata_fast 4.1.0
+https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0
+chi_sim.traineddata and eng.traineddata are distributed here with gzip compression.

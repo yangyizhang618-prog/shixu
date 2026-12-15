@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="用自然语言整理待办，找出时间冲突，确认后导出日历。">
+<title>时序 v4 · 日程工作台</title>
+<link rel="stylesheet" href="./style.css?v=9e4e8eaecee5">
+<link rel="stylesheet" href="./unified.css?v=8e9ef30fe5f5">
+<link rel="stylesheet" href="./dependencies.css?v=flow-layout-20261215">
+<script type="module" src="./static-store.mjs?v=9ae23213302d"></script>
+<script type="module" src="./app.mjs?v=task-order-20261215"></script>
+</head>
+<body>
+<header class="top"><div class="wrap top-inner">
+  <a class="brand" href="." aria-label="时序首页"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path stroke-linecap="round" d="M12 7.5V12l3 2"/></svg></span>时序 v4<span class="edition">正式版</span></a>
+  <nav class="top-tools" aria-label="工作台工具"><a id="dependencies-open" href="#dependencies" class="text-button">任务流程</a><button id="search-open" class="text-button" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k"><svg class="icon" aria-hidden="true"><use href="#magnify"/></svg>查找事项</button><a href="./guide.html" class="text-button">使用手册</a></nav><span class="timezone"><svg class="icon"><use href="#globe"/></svg>北京时间 · UTC+8</span>
+</div></header>
+<main class="wrap">
+  <section id="dependency-page" aria-labelledby="dependency-title" hidden>
+    <div class="dependency-heading">
+      <div><a href="#" class="text-button">← 返回工作台</a><h1 id="dependency-title">任务流程</h1><p>从准备到完成，让每一步的前后关系清晰可见。</p></div>
+      <button id="dependency-add" type="button" class="button primary">＋ 新建待办</button>
+    </div>
+    <div class="panel dependency-panel">
+      <div class="dependency-toolbar">
+        <label for="dependency-filter">查看流程<select id="dependency-filter"><option value="">全部待办流程</option></select></label>
+        <div class="dependency-zoom" role="group" aria-label="流程图缩放"><button id="dependency-zoom-out" type="button" class="text-button" aria-label="缩小流程图">−</button><button id="dependency-zoom-reset" type="button" class="text-button" aria-label="重置缩放">100%</button><button id="dependency-zoom-in" type="button" class="text-button" aria-label="放大流程图">＋</button></div>
+      </div>
+      <div class="dependency-edit-tools"><button id="dependency-auto-layout" class="button secondary" type="button">自动排列（可撤销）</button><span>拖到空白处移动位置 · 拖到卡片左侧设为先做、右侧设为后做 · 右侧圆点拖线</span></div>
+      <div id="dependency-link-tools" class="dependency-edit-tools" hidden><span id="dependency-link-label"></span><button id="dependency-remove-link" class="button secondary" type="button">解除这条关系</button></div>
+      <div class="dependency-overview"><p id="dependency-summary" role="status"></p><span>前置任务 → 后续任务</span></div>
+      <p id="dependency-feedback" class="notice" role="status" hidden></p>
+      <p id="dependency-warning" class="notice" role="status" hidden></p>
+      <div id="dependency-empty" class="dependency-empty"><strong>把准备工作，连成一条流程</strong><p>从左侧拖入待办，或双击空白处新建步骤。</p><p class="dependency-example">例如：调研 ＋ 整理 ＋ 核实 → 填报</p><p>也可以在上方选择一项待办，开始设置它的流程。</p></div>
+      <div id="dependency-scroll" class="dependency-scroll" tabindex="0" role="region" aria-label="任务依赖流程图，可横向和纵向滚动"><div id="dependency-canvas" class="dependency-canvas"></div></div>
+      <div class="dependency-footnote"><p><span class="dependency-legend ready">可开始</span><span class="dependency-legend waiting">等待前置</span><span class="dependency-legend done">已完成</span><br>多个前置任务需全部完成。关系用于提示进度，仍可手动安排或完成任务。</p><button id="dependency-undo" type="button" class="text-button">撤销上一步</button></div>
+    </div>
+  </section>
+  <section class="intro">
+    <div class="intro-copy">
+      <p class="today-label"><svg class="icon"><use href="#calendar"/></svg><span id="today-label"></span><span id="semester-week" class="chip"></span><span id="exam-chip" class="chip chip-exam" hidden></span></p>
+      <h1>日程工作台</h1>
+    </div>
+    <figure class="day-verse" id="day-verse" hidden><blockquote id="verse-line"></blockquote><figcaption id="verse-source"></figcaption></figure>
+  </section>
+  <div class="workspace" id="workspace">
+      <details id="composer" class="panel composer">
+        <summary class="composer-toggle"><span class="compose-plus" aria-hidden="true">＋</span><span>记一件事…</span></summary>
+        <div class="composer-content">
+        <label class="sr-only" for="task-input">输入日程或待办</label>
+        <textarea id="task-input" maxlength="5000" placeholder="例如：明天 14:00–15:00 上高数课；英语作业周五 23:00 截止"></textarea>
+        <div class="composer-actions">
+          <div class="action-group screenshot-actions">
+            <input id="screenshot-input" type="file" accept="image/*" hidden>
+            <button id="screenshot-upload" class="button secondary" type="button"><svg class="icon" aria-hidden="true"><use href="#upload"/></svg>上传截图</button>
+            <button id="example" class="text-button" type="button">填入示例</button>
+          </div>
+          <div class="action-group">
+            <button id="analyze" class="button primary" type="button">整理事项</button>
+          </div>
+        </div>
+        <p class="screenshot-hint">可直接粘贴或拖入截图。<span id="enter-hint"></span></p>
+        <p id="screenshot-status" class="notice" role="status" hidden></p>
+        <details id="screenshot-original" class="screenshot-original" hidden>
+          <summary>核对和修改识别原文</summary>
+          <textarea id="screenshot-text" aria-label="截图识别原文" rows="4"></textarea>
+          <p>识别可能有误，请核对原文；也可将原截图一同发给支持图片的 AI。</p>
+          <button id="screenshot-local" class="button secondary" type="button">用本地规则整理截图</button>
+        </details>
+        <details class="ai-options"><summary>使用外部 AI 整理</summary>
+
+        <section id="prompt-panel" class="prompt-panel" aria-labelledby="prompt-label" hidden>
+          <div class="prompt-heading">
+            <label id="prompt-label" for="prompt-text">AI 分析提示词</label>
+            <button id="copy-ai" class="button primary" type="button">复制提示词</button>
+          </div>
+          <textarea id="prompt-text" aria-describedby="prompt-help" readonly spellcheck="false" rows="4"></textarea>
+          <p id="prompt-help">复制提示词到 AI；截图可一同发送以便核对。生成结果后点击「粘贴 AI 结果」继续排程。</p>
+          <button id="ai-open" class="button secondary" type="button">粘贴 AI 结果</button>
+          <p id="copy-status" role="status" hidden></p>
+        </section>
+        </details>
+        </div>
+      </details>
+      <section class="panel quick-adjust" aria-labelledby="adjust-title">
+        <form id="adjust-form">
+          <div class="adjust-row">
+            <label id="adjust-title" for="adjust-input">一句话调整</label>
+            <input id="adjust-input" type="text" maxlength="160" placeholder="例：把高数课推迟到明天15:00；完成阅读报告">
+            <button id="adjust-apply" class="button secondary" type="submit">调整</button>
+          </div>
+          <p class="adjust-hint">支持改到明天/周五15:00、推迟1小时、顺延一天；也可以问「明天下午有空吗」「明天有几小时休息」「后天能安排两小时吗」。待办会调整截止时间，已确认日程冲突时回到待确认。</p>
+          <p id="adjust-status" class="notice" role="status" hidden></p>
+        </form>
+      </section>
+      <section class="panel countdowns" aria-labelledby="count-title">
+        <div class="agenda-header"><h2 id="count-title">未来倒计时</h2><button id="count-add" class="button secondary">＋ 新建倒计时</button></div>
+        <div class="count-grid" id="count-upcoming"></div>
+        <details id="count-history" hidden><summary id="count-summary">已到期</summary><div class="count-grid" id="count-past"></div></details>
+      </section>
+      <details id="advice-panel" class="panel advice" aria-labelledby="advice-title" hidden>
+        <summary id="advice-summary"><strong id="advice-title">安排建议</strong><span id="advice-count"></span></summary>
+        <div id="focus-block" class="focus-block" hidden>
+          <h3>今日先做</h3>
+          <div id="focus-list" class="focus-list"></div>
+        </div>
+        <div id="advice-list" class="advice-list"></div>
+        <details id="ignored-advice" class="advice-more" hidden><summary id="ignored-summary"></summary><div id="ignored-list" class="advice-list"></div></details>
+      </details>
+      <div class="notice workspace-notice" id="workspace-feedback" hidden>
+        <p id="notice" role="status" tabindex="-1" hidden></p>
+        <div class="action-group feedback-links" id="intake-links" hidden>
+          <button id="open-new-schedule" class="text-button" type="button">查看待确认日程</button>
+          <button id="open-new-todo" class="text-button" type="button">查看待确认待办</button>
+        </div>
+      </div>
+      <section id="schedule-panel" class="panel results" aria-labelledby="results-title">
+        <div class="section-heading">
+          <span class="section-icon purple"><svg class="icon"><use href="#list"/></svg></span>
+          <div><h2 id="results-title" tabindex="-1">待确认事项<span id="pending-count" class="pending-count" aria-hidden="true" hidden></span></h2><p>核对日程和待办后分别确认。</p></div>
+        </div>
+        <div id="suggestions" class="suggestions"></div>
+        <div id="confirm-bar" class="confirm-bar" hidden>
+          <span id="confirm-count"></span>
+          <button id="confirm" class="button primary" type="button"><svg class="icon"><use href="#check"/></svg>确认所选安排</button>
+        </div>
+      </section>
+    <section id="agenda-panel" class="agenda" aria-label="日程和待办">
+      <div class="day-columns">
+        <section class="panel schedule-column" aria-labelledby="agenda-title">
+          <div class="agenda-header"><h3 id="agenda-title"><svg class="icon" aria-hidden="true"><use href="#calendar"/></svg>日程</h3><button id="schedule-add" class="button secondary" type="button">＋ 新建日程</button></div>
+      <div class="date-panel">
+      <div class="month-row">
+        <button id="jump-open" class="month-jump text-button" type="button" aria-haspopup="dialog" title="跳到指定日期"><strong id="month-label"></strong><span aria-hidden="true">⌄</span><span class="sr-only">，跳到指定日期</span></button>
+        <div class="week-nav">
+          <button id="today" class="text-button" type="button">今天</button>
+          <button id="previous" class="icon-button" type="button" aria-label="上一周"><svg class="icon"><use href="#left"/></svg></button>
+          <button id="next" class="icon-button" type="button" aria-label="下一周"><svg class="icon"><use href="#right"/></svg></button>
+        </div>
+      </div>
+      <div id="week" class="week" aria-label="选择日期"></div>
+      <p class="week-legend"><span class="legend-dot legend-busy"></span>已安排<span class="legend-dot legend-conflict"></span>有冲突 · 时长只统计工作时段内的安排</p>
+      </div>
+      <h2 id="selected-label" class="selected-day"></h2>
+      <p id="day-load" class="day-load-summary" role="status" hidden></p>
+          <div id="events"></div>
+      <details class="calendar-tools"><summary>日历导入与导出</summary><div class="calendar-actions">
+        <input id="ics-input" type="file" accept=".ics,text/calendar" hidden>
+        <button id="import" class="button secondary" type="button"><svg class="icon"><use href="#upload"/></svg>导入 .ics</button>
+        <button id="export" class="button secondary" type="button"><svg class="icon"><use href="#download"/></svg>导出新安排</button>
+      </div>
+      <p class="calendar-note">导出的 .ics 文件可导入手机或电脑日历。</p>
+      </details>
+        </section>
+        <section class="panel tasks-column" aria-labelledby="daily-todo-title">
+          <div class="agenda-header"><h3 id="daily-todo-title"><svg class="icon" aria-hidden="true"><use href="#check"/></svg>全部待办</h3><span class="header-actions"><button id="todo-flow-open" class="button secondary" type="button">流程编排</button><button id="todo-plan-day" class="button secondary" type="button">一键排日</button><button id="todo-add" class="button secondary" type="button">＋ 新建待办</button></span></div>
+          <div id="goal-filters" class="goal-filters" role="group" aria-label="按目标筛选待办" hidden></div>
+          <div id="goal-summary" class="goal-summary" role="status" hidden></div>
+          <div id="daily-todos"></div>
+        </section>
+      </div>
+    </section>
+  </div>
+  <footer><p id="disk-status" role="status">正在检查本机存储…</p>
+    <button id="prefs-open" class="button secondary">偏好设置</button>
+    <button id="undo" class="button secondary" type="button" disabled aria-label="撤销上一步操作">撤销上一步</button>
+    <details id="backups"><summary>备份与恢复</summary>
+    <p>正式版文件位于「时序 / 数据」。恢复前会备份当前版本。</p>
+    <button id="backup-now" class="button secondary">立即备份</button>
+    <section id="storage-meter" class="storage-meter" aria-live="polite">
+      <p id="storage-summary"></p>
+      <div id="storage-trend"></div>
+      <p id="storage-browser"></p>
+    </section>
+    <div id="backup-history" class="backup-history" aria-label="历史备份列表"></div>
+    <section id="backup-preview" class="backup-preview" hidden aria-live="polite">
+      <p id="backup-preview-title" class="backup-preview-title"></p>
+      <p id="backup-preview-meta"></p>
+      <div id="backup-preview-diff"></div>
+      <button id="restore-backup" class="button secondary" type="button">回滚到此版本</button>
+      <p class="backup-gate" id="backup-confirm-zone" hidden>
+        <button id="restore-confirm" class="button primary" type="button">确认回滚</button>
+        <button id="restore-cancel" class="button secondary" type="button">取消</button>
+      </p>
+      <p id="backup-protected-note" class="backup-snapshot" hidden>最新 3 份备份受保护，不可删除。</p>
+      <button id="backup-delete" class="button secondary" type="button" hidden>删除这份备份</button>
+      <p class="backup-gate" id="backup-delete-zone" hidden>
+        <span id="backup-delete-note"></span>
+        <button id="backup-delete-confirm" class="button primary" type="button">确认删除</button>
+        <button id="backup-delete-cancel" class="button secondary" type="button">取消</button>
+      </p>
+    </section>
+    <p>完整备份把待办、待确认草稿、倒计时与偏好一并导出为 JSON 文件（「导出新安排」的日历文件只含已确认日程），换机或换浏览器时从文件恢复。</p>
+    <button id="backup-export" class="button secondary">导出完整备份</button>
+    <input id="backup-file" type="file" accept="application/json,.json" hidden>
+    <button id="backup-pick" class="button secondary">选择备份文件…</button>
+    <button id="backup-apply" class="button secondary" disabled>从该文件恢复</button>
+    <p>跨设备迁移：导出为单文件 JSON（带内容哈希，可自检传输完整性）；导入时可选冲突策略，同编号且内容不同的条目按策略处理，导入前当前版本自动备份，可从上面的历史列表回滚找回。</p>
+    <button id="transfer-export" class="button secondary">导出跨设备文件</button>
+    <input id="transfer-file" type="file" accept="application/json,.json" hidden>
+    <button id="transfer-import" class="button secondary">导入跨设备文件…</button>
+    <p>导出日程为日历文件（.ics）：给外部日历（系统日历、Google 日历等）订阅或导入用，单向、仅日程——不含待办与倒计时，也不用于导回本产品（跨设备迁移请用上面的 JSON）。重复系列合并为周重复规则；改期或删除过的系列按单次日程导出。</p>
+    <button id="ics-export" class="button secondary">导出日历文件（.ics）…</button></details>
+    <details id="week-review"><summary>周回顾</summary>
+    <p>从日程、待办与倒计时现算，不改动任何数据。</p>
+    <div class="week-review-nav">
+      <button id="review-prev" class="button secondary" type="button">上一周</button>
+      <strong id="review-title"></strong>
+      <button id="review-next" class="button secondary" type="button">下一周</button>
+    </div>
+    <div id="review-body"></div>
+    </details>
+    <details id="time-insights"><summary>时间洞察</summary>
+    <p>与周回顾同口径现算（工作时段占用、完成日统计），只到今天；数据不足会明说，不画空图。</p>
+    <div class="week-review-nav">
+      <div class="action-group" role="group" aria-label="洞察时间范围">
+        <button id="insights-week" class="button secondary" type="button" aria-pressed="true">按周</button>
+        <button id="insights-month" class="button secondary" type="button" aria-pressed="false">按月</button>
+      </div>
+      <strong id="insights-range"></strong>
+    </div>
+    <div id="insights-body" aria-live="polite"></div>
+    <details id="long-range"><summary>长程趋势（月 / 学期）</summary>
+    <p>按月回看工作时段占用、完成件数与到期清空（只到今天；样本不足会明说，不硬画）；数据里有课表学期锚点时另按学期周聚合。口径与上方周/月档同源。</p>
+    <div id="long-range-body" aria-live="polite"></div>
+    </details>
+    </details></footer>
+</main>
+<dialog id="ics-dialog" aria-labelledby="ics-title">
+  <form id="ics-form">
+    <div class="modal-heading"><h2 id="ics-title">日历导入预览</h2><button type="button" class="icon-button close" aria-label="关闭">×</button></div>
+    <p id="ics-file-name" class="ics-file-name"></p>
+    <div class="form-row">
+      <label>开始日期<input name="firstDay" type="date" aria-describedby="ics-range-hint"></label>
+      <label>结束日期<input name="lastDay" type="date" aria-describedby="ics-range-hint"></label>
+    </div>
+    <p id="ics-range-hint">按北京时间筛选，含首尾当天。日期可留空。撞期时段会进入待确认。</p>
+    <p id="ics-recurrence-hint" hidden></p>
+    <details id="ics-series" hidden>
+      <summary id="ics-series-summary">选择日程系列</summary>
+      <label>查找系列<input id="ics-series-search" type="search"></label>
+      <div class="action-group"><button id="ics-series-all" class="text-button" type="button">全选系列</button><button id="ics-series-none" class="text-button" type="button">清空选择</button></div>
+      <div id="ics-series-list" class="ics-preview-list"></div>
+      <div id="ics-series-navigation" class="action-group" hidden>
+        <button id="ics-series-prev" class="text-button" type="button">上一组系列</button>
+        <span id="ics-series-page" aria-live="polite"></span>
+        <button id="ics-series-next" class="text-button" type="button">下一组系列</button>
+      </div>
+    </details>
+    <p id="ics-error" class="notice" role="alert" hidden></p>
+    <p id="ics-preview-summary" class="notice" role="status" hidden></p>
+    <label class="checkbox-label"><input name="skipConflicts" type="checkbox"> 仅导入无冲突时段</label>
+    <label id="ics-apply-changes" class="checkbox-label" hidden><input name="applyChanges" type="checkbox"> 同时应用可更新的改课和停课</label>
+    <ul id="ics-preview-list" class="ics-preview-list" aria-label="导入时段预览" tabindex="0" hidden></ul>
+    <nav id="ics-preview-navigation" class="action-group" aria-label="导入预览分页" hidden>
+      <button id="ics-preview-prev" class="text-button" type="button" aria-controls="ics-preview-list">上一页</button>
+      <span id="ics-preview-page" aria-live="polite" tabindex="-1"></span>
+      <button id="ics-preview-next" class="text-button" type="button" aria-controls="ics-preview-list">下一页</button>
+    </nav>
+    <div class="action-group modal-save">
+      <button id="ics-apply" class="button primary" type="submit" disabled>确认导入</button>
+      <button class="button secondary close" type="button">取消</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="timetable-dialog" aria-labelledby="timetable-title">
+  <form id="timetable-form">
+    <div class="modal-heading"><h2 id="timetable-title">课程表识别</h2><button type="button" class="icon-button close" aria-label="关闭">×</button></div>
+    <p id="timetable-summary" class="notice" role="status"></p>
+    <label>第 1 周周一<input name="semesterStart" type="date" required aria-describedby="timetable-hint"></label>
+    <p id="timetable-hint">课表周次从这一周起算；填的日期不是周一时，向前归整到所在周周一。确认后按周次生成每周系列安排，单双周课程只排在对应周。</p>
+    <div id="timetable-issues" class="timetable-issues"></div>
+    <div id="timetable-diff" class="timetable-issues" hidden></div>
+    <p id="timetable-error" class="notice" role="alert" hidden></p>
+    <div class="action-group modal-save">
+      <button id="timetable-apply" class="button primary" type="submit">生成待确认安排</button>
+      <button id="timetable-fallback" type="button" class="button secondary">改用普通截图整理</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="adjust-dialog" aria-labelledby="adjust-choice-title"><form id="adjust-choice-form">
+  <div class="modal-heading"><h2 id="adjust-choice-title">选择要调整的事项</h2><button type="button" class="icon-button close" aria-label="关闭">×</button></div>
+  <p id="adjust-request"></p>
+  <label>匹配的事项<select id="adjust-choice" required></select></label>
+  <button class="button primary modal-save" type="submit">应用到所选事项</button>
+</form></dialog>
+<dialog id="search-dialog" aria-labelledby="search-title">
+  <div class="modal-heading"><h2 id="search-title">查找事项</h2><button type="button" class="icon-button close" aria-label="关闭">×</button></div>
+  <label for="search-input" class="sr-only">搜索标题、备注、目标或日期</label>
+  <input type="search" id="search-input" maxlength="160" placeholder="输入标题、备注、目标或日期" autocomplete="off">
+  <p id="search-status" role="status"></p>
+  <div id="search-results"></div>
+  <button id="search-more" type="button" class="text-button" hidden>显示更多结果</button>
+</dialog>
+<dialog id="help-dialog" aria-labelledby="help-title">
+  <div class="modal-heading"><h2 id="help-title">键盘快捷键</h2><button type="button" class="icon-button close" aria-label="关闭">×</button></div>
+  <div id="help-body"></div>
+</dialog>
+<dialog id="jump-dialog" aria-labelledby="jump-title"><form id="jump-form">
+  <div class="modal-heading"><h2 id="jump-title">跳到指定日期</h2><button type="button" class="icon-button close" aria-label="关闭">×</button></div>
+  <label>日期<input id="jump-date" type="date" min="1000-01-01" max="9999-12-31" required></label>
+  <button class="button primary modal-save" type="submit">查看当日日程</button>
+</form></dialog>
+<dialog id="count-dialog" aria-labelledby="count-heading"><form id="count-form">
+<div class="modal-heading"><h2 id="count-heading">新建倒计时</h2><button type="button" class="icon-button close" aria-label="关闭">×</button></div>
+<label>名称<input name="title" maxlength="160" required></label>
+<div class="form-row"><label>目标日期<input name="day" type="date" required></label><label>具体时间（可选）<input name="time" type="time"></label></div>
+<label class="checkbox-label"><input name="yearly" type="checkbox"> 每年重复（生日、周年），到期后自动滚到下一年</label>
+<p id="count-error" class="notice" hidden role="status"></p><button class="button primary modal-save">保存倒计时</button></form></dialog>
+<dialog id="plan-day-dialog" aria-labelledby="plan-day-title"><form id="plan-day-form">
+<div class="modal-heading"><h2 id="plan-day-title">一键排日</h2><button type="button" class="icon-button close" aria-label="关闭">×</button></div>
+<p id="plan-day-summary" class="plan-day-summary"></p>
+<div id="plan-day-list" class="plan-day-list"></div>
+<p class="plan-day-note">排期是建议：确认前可逐条核对，落盘后可撤销（Ctrl+Z）；既有日程不会被移动。</p>
+<p class="dialog-actions"><button type="button" class="button secondary" id="plan-day-cancel">取消</button><button type="submit" class="button primary">确认排入</button></p></form></dialog>
+<dialog id="transfer-dialog" aria-labelledby="transfer-title"><form id="transfer-form">
+<div class="modal-heading"><h2 id="transfer-title">导入预览</h2><button type="button" class="icon-button close" aria-label="关闭">×</button></div>
+<p id="transfer-summary" class="plan-day-summary"></p>
+<div id="transfer-warnings"></div>
+<div id="transfer-body" class="plan-day-list transfer-body"></div>
+<fieldset class="transfer-options"><legend>同编号且内容不同的条目，怎么处理？</legend>
+<label><input type="radio" name="transfer-strategy" value="skip" checked> 保留本机</label>
+<label><input type="radio" name="transfer-strategy" value="replace"> 以导入为准</label>
+<label><input type="radio" name="transfer-strategy" value="duplicate"> 双方保留（导入侧加后缀另存）</label>
+<label class="transfer-prefs-toggle"><input type="checkbox" id="transfer-prefs" checked> 应用偏好差异</label>
+</fieldset>
+<p class="plan-day-note">预览即结果：确认后按上面的分列落盘。导入前当前版本会自动备份，可从「备份与恢复」回滚。</p>
+<p class="dialog-actions"><button type="button" class="button secondary" id="transfer-cancel">取消</button><button type="submit" class="button primary" id="transfer-confirm">确认导入</button></p></form></dialog>
+<dialog id="prefs-dialog" aria-labelledby="prefs-title">
+  <form id="prefs-form">
+    <div class="modal-heading"><h2 id="prefs-title">偏好设置</h2><button type="button" class="icon-button close" aria-label="关闭">×</button></div>
+    <p>工作时段用于自动排程；专注时段优先安排高优先事项；每日上限用于负担提醒；间隙用于连轴转提醒。</p>
+    <div class="form-row">
+      <label>工作时段开始<input name="workStart" type="text" maxlength="5" placeholder="09:00" required></label>
+      <label>工作时段结束<input name="workEnd" type="text" maxlength="5" placeholder="19:00" required></label>
+    </div>
+    <div class="form-row">
+      <label>默认事项时长（分钟）<input name="defaultDuration" type="number" min="5" max="720" step="5" required></label>
+      <label>每日负担上限（小时）<input name="dailyBudget" type="number" min="0.5" max="24" step="0.5" required></label>
+    </div>
+    <label>最小休息间隙（分钟）<input name="breakGap" type="number" min="0" max="120" step="5" required></label>
+    <div class="form-row">
+      <label>专注时段开始<input name="focusStart" type="text" maxlength="5" placeholder="09:00" required></label>
+      <label>专注时段结束<input name="focusEnd" type="text" maxlength="5" placeholder="11:00" required></label>
+    </div>
+    <label>日程提醒提前量（分钟）<input name="remindLead" type="number" min="1" max="120" step="1" required></label>
+    <label class="checkbox-label"><input name="remindEnabled" type="checkbox"> 开启日程提醒（开始前提示与当天到期倒计时轻提示）</label>
+    <label class="checkbox-label"><input name="notifyHidden" type="checkbox"> 页面隐藏时改用系统通知（不授权则保留标签页标题提醒）</label>
+    <p id="prefs-error" class="notice" role="status" hidden></p>
+    <button class="button primary modal-save" type="submit">保存偏好</button>
+  </form>
+</dialog>
+<dialog id="note-dialog" aria-labelledby="note-title">
+  <form id="note-form">
+    <div class="modal-heading"><h2 id="note-title">备注</h2><button type="button" class="icon-button close" aria-label="关闭">×</button></div>
+    <label for="note-text">备注内容</label><textarea id="note-text" rows="4" maxlength="2400"></textarea>
+    <p id="note-error" class="notice" role="status" hidden></p>
+    <button type="submit" class="button primary modal-save">保存备注</button>
+  </form>
+</dialog>
+<dialog id="todo-dialog" aria-labelledby="todo-dialog-title">
+  <form id="todo-form">
+    <div class="modal-heading"><h2 id="todo-dialog-title">新建待办</h2><button type="button" class="icon-button close" aria-label="关闭">×</button></div>
+    <label>事项名称<input name="title" maxlength="160" required></label>
+    <div class="form-row">
+      <label>截止日期<input name="deadlineDay" type="date"></label>
+      <label>截止时间<input name="deadlineTime" type="text" maxlength="5" placeholder="HH:MM"></label>
+    </div>
+    <div class="form-row">
+      <label>优先级<select name="priority"><option value="3">高优先</option><option value="2">普通</option><option value="1">可延后</option></select></label>
+      <label>预计耗时（分钟，可选）<input name="duration" type="number" min="5" max="720" step="5" placeholder="60"></label>
+    </div>
+    <label>目标（可选）<input name="goal" list="goal-options" maxlength="60" placeholder="例如：考研、实习、健康"></label>
+    <datalist id="goal-options"></datalist>
+    <label>备注<textarea name="notes" maxlength="2400" rows="3"></textarea></label>
+    <fieldset class="prerequisite-fieldset">
+      <legend>前置任务（可多选）</legend>
+      <label for="prerequisite-new">新建前置待办</label>
+      <div class="prerequisite-create"><input id="prerequisite-new" maxlength="160" placeholder="例如：调研，输入后点击添加"><button id="prerequisite-create" type="button" class="button secondary">添加</button></div>
+      <p class="entry-meta">可连续添加多项；点击「保存待办」后一起创建并关联，取消则不保存。</p>
+      <p class="entry-meta">这些任务都完成后，再推进当前待办。可在「任务流程」查看关系。</p>
+      <label class="sr-only" for="prerequisite-search">搜索前置任务</label>
+      <input id="prerequisite-search" type="search" placeholder="搜索已有待办名称或目标">
+      <div id="todo-prerequisites" class="prerequisite-options"></div>
+      <div class="prerequisite-footer"><span id="prerequisite-count" role="status"></span><button id="prerequisite-clear" class="text-button" type="button">清空选择</button></div>
+    </fieldset>
+    <p id="todo-error" class="notice" role="status" hidden></p>
+    <button class="button primary modal-save" type="submit">保存待办</button>
+  </form>
+</dialog>
+<dialog id="edit-dialog" aria-labelledby="edit-title">
+  <form id="edit-form">
+    <div class="modal-heading"><h2 id="edit-title">编辑日程</h2><button type="button" class="icon-button close" aria-label="关闭">×</button></div>
+    <p id="edit-context" hidden></p>
+    <button type="button" id="edit-restore" class="button secondary" hidden>恢复系列时间</button>
+    <label>事项名称<input name="title" maxlength="160" required></label>
+    <div class="form-row"><label>日期<input name="day" type="date" required></label><label>优先级<select name="priority"><option value="3">高优先</option><option value="2">普通</option><option value="1">可延后</option></select></label></div>
+    <div class="form-row"><label>开始时间<input name="start" type="time" required></label><label>结束时间<input name="end" type="text" maxlength="5" placeholder="12:40 或 1240" required></label></div>
+    <label id="edit-remind-lead">提醒提前（分钟，留空跟全局）<input name="remindLead" type="text" inputmode="numeric" maxlength="5" placeholder="如 5"></label>
+    <div id="edit-deadline" class="form-row" hidden>
+      <label>截止日期<input name="deadlineDay" type="date"></label>
+      <label>截止时间<input name="deadlineTime" type="text" maxlength="5" placeholder="HH:MM"></label>
+    </div>
+    <label class="checkbox-label"><input name="fixed" type="checkbox"> 固定时间</label>
+    <p id="edit-warning" class="notice conflict-warning" role="status" hidden></p>
+    <p id="edit-error" class="notice" role="status" hidden></p>
+    <button class="button primary modal-save" type="submit">保存修改</button>
+  </form>
+</dialog>
+<dialog id="ai-dialog" aria-labelledby="ai-title">
+  <div class="modal-heading"><h2 id="ai-title">粘贴 AI 结果</h2><button type="button" class="icon-button close" aria-label="关闭">×</button></div>
+  <p>把 AI 按提示词生成的完整 JSON 数组粘贴到下方。待办加入清单，日程进入待确认并检查冲突。</p>
+  <label for="ai-response">AI 返回的 JSON</label>
+  <textarea id="ai-response" maxlength="60000" spellcheck="false" placeholder="粘贴 AI 返回的内容"></textarea>
+  <p id="ai-error" class="notice" role="status" hidden></p>
+  <button id="apply-ai" class="button primary modal-save" type="button">导入事项</button>
+</dialog>
+<div id="toast-stack" role="status" aria-label="提醒通知"></div>
+<svg class="svg-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+  <symbol id="magnify" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></symbol>
+  <symbol id="calendar" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="15" rx="3"/><path d="M7.5 3.5v4m9-4v4m-13 3h17m-12 4h2m3 0h2"/></symbol>
+  <symbol id="spark" viewBox="0 0 24 24"><path d="M10.5 2.5c1.1 5.3 2.7 6.9 8 8-5.3 1.1-6.9 2.7-8 8-1.1-5.3-2.7-6.9-8-8 5.3-1.1 6.9-2.7 8-8ZM19 15v6m-3-3h6"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
+  <symbol id="upload" viewBox="0 0 24 24"><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4M12 15V4m-4 4 4-4 4 4"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4M12 4v11m-4-4 4 4 4-4"/></symbol>
+</defs></svg>
+</body>
+</html>
