@@ -37,8 +37,17 @@ test('静态模式：无后端时接管 API 并落样例数据', async () => {
   const first = JSON.parse(xhr('GET', '/api/planner').responseText);
   assert.equal(xhr('GET', '/api/planner').status, 200);
   assert.equal(typeof first.version, 'string');
-  assert.ok(first.state.events.length >= 3, '样例日程应已种子');
-  assert.ok(first.state.tasks.some(item => item.kind === 'todo'));
+  const state = first.state;
+  assert.ok(state.events.length >= 10, '样例应覆盖一整周');
+  // 冲突候补：同日重叠一对；相接一对不算冲突由引擎口径保证，此处只锁数据形状
+  const overlap = state.events.filter(e => e.day === state.events.find(x => x.id === 'demo2-ev-06').day);
+  assert.ok(overlap.some(e => e.id === 'demo2-ev-06' && e.start < 900 && e.end > 870));
+  assert.ok(state.events.some(e => e.title.includes('考试')), '应有考试事件点亮考试周');
+  assert.ok(state.events.some(e => e.title.includes('复习') || e.title.includes('备考')), '应有复习占用供洞察统计');
+  assert.ok(state.tasks.some(t => t.kind === 'todo' && t.completed), '应有已完成待办');
+  assert.ok(state.tasks.some(t => t.kind === 'todo' && t.deadline === null), '应有无截止待办');
+  assert.ok(state.tasks.some(t => t.kind === 'todo' && t.deadline && t.deadline.minute === null), '应有只填日期的待办');
+  assert.ok(state.countdowns.length >= 3);
 
   assert.equal(xhr('POST', '/api/planner', { version: 'wrong', state: first.state }).status, 409, '版本不符应冲突');
 

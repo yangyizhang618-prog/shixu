@@ -2,8 +2,8 @@
 // 接管 /api/* 接口，让演示版可以正常读写；检测到本地后端时本模块完全沉默。
 // 放在 index.html 的第一个 module 脚本位，先于 app.mjs 执行。
 const API = '/api/';
-const STORE_KEY = 'shixu.static.v1';
-const MIRROR_KEY = 'shixu.calendar.v2';
+// 键名带版本：样例数据充实后升版，旧演示存储自动作废重种子。
+const STORE_KEY = 'shixu.static.v2';
 
 const NativeXHR = globalThis.XMLHttpRequest;
 
@@ -33,22 +33,44 @@ export function day(offset = 0) {
   return new Date(Date.now() + 8 * 3600000 + offset * 86400000).toISOString().slice(0, 10);
 }
 
-// 演示样例：评委打开即是「有内容的工作台」，全部为虚构事项。
+// 演示样例：评委打开即是「有内容的一周」——含冲突候补、相接时段、考试周、
+// 复习占用、逾期/今天/无截止/已完成待办与多个倒计时，全部为虚构事项。
 export function sampleState() {
   return {
     events: [
-      { id: 'demo-ev-1', title: '高等数学', day: day(0), start: 480, end: 575, fixed: true, priority: 2, notes: '带习题册' },
-      { id: 'demo-ev-2', title: '小组组会', day: day(0), start: 960, end: 1020, fixed: false, priority: 2, notes: '' },
-      { id: 'demo-ev-3', title: '英语真题练习', day: day(1), start: 1140, end: 1260, fixed: false, priority: 1, notes: '' },
+      { id: 'demo2-ev-01', title: '高等数学', day: day(-1), start: 480, end: 575, fixed: true, priority: 2, notes: '' },
+      { id: 'demo2-ev-02', title: '高等数学', day: day(0), start: 480, end: 575, fixed: true, priority: 2, notes: '带习题册' },
+      { id: 'demo2-ev-03', title: '大学英语', day: day(0), start: 600, end: 695, fixed: true, priority: 2, notes: '' },
+      { id: 'demo2-ev-04', title: '小组组会', day: day(0), start: 960, end: 1020, fixed: false, priority: 2, notes: '同步本周进度' },
+      { id: 'demo2-ev-05', title: '夜跑 5 公里', day: day(0), start: 1290, end: 1320, fixed: false, priority: 3, notes: '' },
+      // 重叠一对：演示冲突检测与候补分组调序
+      { id: 'demo2-ev-06', title: '导师面谈', day: day(1), start: 840, end: 900, fixed: false, priority: 1, notes: '带开题草稿' },
+      { id: 'demo2-ev-07', title: '社团例会', day: day(1), start: 870, end: 930, fixed: false, priority: 3, notes: '与导师面谈重叠，可候补' },
+      { id: 'demo2-ev-08', title: '复习高等数学', day: day(1), start: 1140, end: 1260, fixed: false, priority: 2, notes: '错题二刷' },
+      // 相接一对：演示「刚好接上」不算冲突
+      { id: 'demo2-ev-09', title: '线性代数', day: day(2), start: 480, end: 575, fixed: true, priority: 2, notes: '' },
+      { id: 'demo2-ev-10', title: '物理实验课', day: day(2), start: 575, end: 695, fixed: true, priority: 2, notes: '接续上一节' },
+      { id: 'demo2-ev-11', title: '备考英语写作', day: day(2), start: 1200, end: 1320, fixed: false, priority: 1, notes: '' },
+      { id: 'demo2-ev-12', title: '大学英语', day: day(3), start: 600, end: 695, fixed: true, priority: 2, notes: '' },
+      { id: 'demo2-ev-13', title: '志愿者值班', day: day(3), start: 840, end: 1020, fixed: false, priority: 3, notes: '图书馆东门' },
+      // 14 天内的考试：演示考试周 chip 与洞察「考试周」段
+      { id: 'demo2-ev-14', title: '英语期末考试', day: day(5), start: 540, end: 660, fixed: true, priority: 1, notes: '带学生证' },
+      { id: 'demo2-ev-15', title: '复习线性代数', day: day(6), start: 600, end: 720, fixed: false, priority: 2, notes: '' },
     ],
     tasks: [
-      { id: 'demo-td-1', kind: 'todo', title: '交编程作业', deadline: { day: day(1), minute: 1320 }, priority: 2, completed: false, start: null, end: null, notes: '' },
-      { id: 'demo-td-2', kind: 'todo', title: '归还图书馆图书', deadline: { day: day(3), minute: null }, priority: 3, completed: false, start: null, end: null, notes: '' },
-      { id: 'demo-td-3', kind: 'todo', title: '每周跑步 3 公里', deadline: { day: day(-1), minute: null }, priority: 3, completed: true, start: null, end: null, notes: '' },
+      { id: 'demo2-td-1', kind: 'todo', title: '补交物理实验报告', deadline: { day: day(-1), minute: 1320 }, priority: 1, completed: false, start: null, end: null, notes: '已向助教说明' },
+      { id: 'demo2-td-2', kind: 'todo', title: '提交编程作业', deadline: { day: day(0), minute: 1320 }, priority: 1, completed: false, start: null, end: null, notes: '' },
+      { id: 'demo2-td-3', kind: 'todo', title: '给导师发开题草稿', deadline: { day: day(0), minute: null }, priority: 2, completed: false, start: null, end: null, notes: '面谈前发出' },
+      { id: 'demo2-td-4', kind: 'todo', title: '准备组会周报', deadline: { day: day(1), minute: 720 }, priority: 2, completed: false, start: null, end: null, notes: '' },
+      { id: 'demo2-td-5', kind: 'todo', title: '归还图书馆图书', deadline: { day: day(3), minute: null }, priority: 3, completed: false, start: null, end: null, notes: '《数值分析》' },
+      { id: 'demo2-td-6', kind: 'todo', title: '整理本学期错题本', deadline: null, priority: 3, completed: false, start: null, end: null, notes: '' },
+      { id: 'demo2-td-7', kind: 'todo', title: '每周跑步打卡', deadline: { day: day(-2), minute: null }, priority: 3, completed: true, start: null, end: null, notes: '' },
+      { id: 'demo2-td-8', kind: 'todo', title: '提交选课意向表', deadline: { day: day(-3), minute: null }, priority: 2, completed: true, start: null, end: null, notes: '' },
     ],
     countdowns: [
-      { id: 'demo-cd-1', title: '期末考试开始', day: day(21), minute: 510 },
-      { id: 'demo-cd-2', title: '寒假开始', day: day(45), minute: 480 },
+      { id: 'demo2-cd-1', title: '期末考试开始', day: day(5), minute: 540 },
+      { id: 'demo2-cd-2', title: '寒假开始', day: day(45), minute: 480 },
+      { id: 'demo2-cd-3', title: '元旦', day: String(Number(day(0).slice(0, 4)) + 1) + '-01-01', minute: 0 },
     ],
     prefs: {
       workStart: 540, workEnd: 1140, defaultDuration: 60, dailyBudget: 480,
@@ -56,25 +78,6 @@ export function sampleState() {
       remindEnabled: true, notifyHidden: false,
     },
   };
-}
-
-function seedState() {
-  // 本机浏览器若已有镜像副本（使用者自己打开演示），沿用副本而非样例，避免真实数据与样例互相覆盖。
-  try {
-    const raw = storage.getItem(MIRROR_KEY);
-    if (raw) {
-      const value = JSON.parse(raw);
-      if (value && Array.isArray(value.events) && Array.isArray(value.tasks)) {
-        return {
-          events: value.events,
-          tasks: value.tasks,
-          countdowns: Array.isArray(value.countdowns) ? value.countdowns : [],
-          prefs: value.prefs,
-        };
-      }
-    }
-  } catch { /* 镜像损坏则回落到样例 */ }
-  return sampleState();
 }
 
 function readStore() {
@@ -85,7 +88,7 @@ function readStore() {
       if (value && typeof value.version === 'string') return value;
     } catch { /* 损坏则重建 */ }
   }
-  const state = seedState();
+  const state = sampleState();
   const fresh = { state, version: hash(JSON.stringify(state)) };
   storage.setItem(STORE_KEY, JSON.stringify(fresh));
   return fresh;
